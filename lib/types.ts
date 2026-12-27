@@ -7,6 +7,7 @@ export type Product = {
   description: string;
   image_url: string | null;
   active: boolean;
+  stock?: number;
 };
 
 export type Campaign = {
