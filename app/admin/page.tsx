@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Boxes, ChartColumn, ClipboardList, LayoutDashboard, LogOut, Package,
-  PencilLine, Settings, ShieldCheck, ShoppingCart, Users
+  History, PencilLine, Settings, ShieldCheck, ShoppingCart, Users
 } from "lucide-react";
 import SalesChart from "@/components/site/SalesChart";
 import { bottleFor, rupees } from "@/components/site/data";
@@ -13,14 +13,18 @@ import { supabase } from "@/lib/supabase";
 import type { Product } from "@/lib/types";
 
 type Order = {
-  id: string; shop_name: string; phone: string; address: string; size_ml: number; quantity: number; total_amount: number; status: string; created_at: string;
+  id: string; user_id: string | null; shop_name: string; phone: string; address: string; size_ml: number; quantity: number; total_amount: number; status: string; created_at: string;
 };
+type Customer = { id: string; email: string; full_name: string; shop_name: string; phone: string; address: string; created_at: string };
+type Login = { id: number; user_id: string; created_at: string };
 type Enquiry = { id: string; shop_name: string; phone: string; enquiry_type: string; created_at: string };
 
 const VIEWS = [
   { id: "dashboard", label: "Dashboard", Icon: LayoutDashboard },
   { id: "products", label: "Manage Products", Icon: Package },
   { id: "orders", label: "View Orders", Icon: ClipboardList },
+  { id: "customers", label: "Customers", Icon: Users },
+  { id: "logins", label: "Logins", Icon: History },
   { id: "stock", label: "Manage Stock", Icon: Boxes },
   { id: "content", label: "Update Content", Icon: PencilLine },
   { id: "settings", label: "Settings", Icon: Settings }
@@ -54,6 +58,8 @@ export default function AdminPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [logins, setLogins] = useState<Login[]>([]);
   const [content, setContent] = useState<Content>(DEFAULT_CONTENT);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -63,15 +69,19 @@ export default function AdminPage() {
   const load = useCallback(async () => {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) return router.replace("/admin/login");
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", auth.user.id).single();
-    if (profile?.role !== "admin") { await supabase.auth.signOut(); return router.replace("/admin/login"); }
-    const [p, o, e, c] = await Promise.all([
+    const { data: isAdmin } = await supabase.rpc("is_orex_admin");
+    if (isAdmin !== true) { await supabase.auth.signOut(); return router.replace("/admin/login"); }
+    const [p, o, e, c, u, l] = await Promise.all([
       supabase.from("products").select("*").order("size_ml"),
       supabase.from("orders").select("*").order("created_at", { ascending: false }),
       supabase.from("business_enquiries").select("*").order("created_at", { ascending: false }),
-      supabase.from("site_content").select("value").eq("key", "public_site").maybeSingle()
+      supabase.from("site_content").select("value").eq("key", "public_site").maybeSingle(),
+      supabase.from("orex_customers").select("*").order("created_at", { ascending: false }),
+      supabase.from("orex_logins").select("*").order("created_at", { ascending: false }).limit(200)
     ]);
-    if (p.error || o.error) setNote("Some data couldn't be loaded. Refresh the page to try again.");
+    setCustomers((u.data ?? []) as Customer[]);
+    setLogins((l.data ?? []) as Login[]);
+    if (p.error || o.error || u.error || l.error) setNote("Some data couldn't be loaded. Refresh the page to try again.");
     const list = (p.data ?? []) as Product[];
     setProducts(list);
     setOrders((o.data ?? []).map((row) => {
@@ -79,6 +89,7 @@ export default function AdminPage() {
       const quantity = Number(row.quantity);
       return {
         id: row.id,
+        user_id: row.user_id ?? null,
         shop_name: row.shop_name ?? "",
         phone: row.phone_number ?? "",
         address: row.shop_address ?? "",
@@ -136,11 +147,13 @@ export default function AdminPage() {
   const hasStock = products.some((p) => p.stock !== undefined);
   const stats = [
     { label: "Total Orders", value: orders.length, Icon: ShoppingCart },
-    { label: "Total Customers", value: new Set(orders.map((o) => o.phone.replace(/\D/g, ""))).size, Icon: Users },
+    { label: "Total Customers", value: customers.length, Icon: Users },
     { label: "Total Sales", value: rupees(orders.filter((o) => o.status !== "cancelled").reduce((s, o) => s + Number(o.total_amount), 0)), Icon: ChartColumn },
     { label: "In Stock", value: hasStock ? `${products.reduce((s, p) => s + (p.stock ?? 0), 0)} Pcs` : "Not set", Icon: Package }
   ];
   const found = orders.filter((o) => `${o.shop_name} ${o.phone} ${STATUS[o.status]}`.toLowerCase().includes(search.toLowerCase()));
+  const who = (id: string | null) => customers.find((x) => x.id === id);
+  const when = (d: string) => new Date(d).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short" });
   const pill = (s: string) => <span className={`status ${s}`}>{STATUS[s] ?? s}</span>;
 
   return (
@@ -205,7 +218,7 @@ export default function AdminPage() {
                 <tbody>
                   {found.map((o) => (
                     <tr key={o.id}>
-                      <td><b>{o.shop_name}</b><small>{o.phone}<br />{o.address}</small></td>
+                      <td><b>{o.shop_name}</b><small>{o.phone}<br />{o.address}{who(o.user_id) && <><br />Account: {who(o.user_id)!.email}</>}</small></td>
                       <td>{o.size_ml} ml</td><td>{o.quantity}</td><td>{rupees(o.total_amount)}</td>
                       <td>{new Date(o.created_at).toLocaleDateString("en-PK")}</td>
                       <td><select value={o.status} aria-label={`Status for ${o.shop_name}`} onChange={(e) => update("orders", o.id, { order_status: STATUS[e.target.value] }, "Order status updated.")}>
@@ -226,10 +239,55 @@ export default function AdminPage() {
           </div>
         )}
 
+        {view === "customers" && (
+          <div className="glass panel">
+            <header><h2>Customer Accounts</h2></header>
+            <div className="scroll">
+              <table>
+                <thead><tr><th>Shop</th><th>Name and contact</th><th>Joined</th><th>Orders</th><th>Total</th><th>Last login</th></tr></thead>
+                <tbody>
+                  {customers.map((c) => {
+                    const mine = orders.filter((o) => o.user_id === c.id);
+                    const last = logins.find((l) => l.user_id === c.id);
+                    return (
+                      <tr key={c.id}>
+                        <td><b>{c.shop_name || "Not given"}</b><small>{c.address}</small></td>
+                        <td>{c.full_name}<small>{c.phone}<br />{c.email}</small></td>
+                        <td>{when(c.created_at)}</td>
+                        <td>{mine.length}</td>
+                        <td>{rupees(mine.filter((o) => o.status !== "cancelled").reduce((s, o) => s + o.total_amount, 0))}</td>
+                        <td>{last ? when(last.created_at) : "Not yet"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {customers.length === 0 && <p>New accounts will appear here.</p>}
+          </div>
+        )}
+
+        {view === "logins" && (
+          <div className="glass panel">
+            <header><h2>Recent Logins</h2></header>
+            <div className="scroll">
+              <table>
+                <thead><tr><th>Date and time</th><th>Shop</th><th>Email</th></tr></thead>
+                <tbody>
+                  {logins.map((l) => (
+                    <tr key={l.id}><td>{when(l.created_at)}</td><td>{who(l.user_id)?.shop_name}</td><td>{who(l.user_id)?.email}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {logins.length === 0 && <p>Logins will appear here.</p>}
+          </div>
+        )}
+
         {(view === "products" || view === "stock") && (
           <div className="glass panel">
             <header><h2>{view === "products" ? "Products and Prices" : "Stock"}</h2></header>
-            {view === "stock" && !hasStock && <p>To use stock, run the file supabase/add-stock.sql once in your Supabase SQL Editor, then refresh this page.</p>}
+            {view === "stock" && !hasStock && <p>To use stock, your products table needs a stock column.</p>}
             {products.map((p) => (
               <div className="row" key={p.id}>
                 <img src={p.image_url || bottleFor(p.size_ml)} alt="" />

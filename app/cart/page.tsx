@@ -2,13 +2,17 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowRight, CircleCheck, History, ShoppingCart, Trash2 } from "lucide-react";
 import Stepper from "@/components/site/Stepper";
+import { useAccount } from "@/components/site/account";
 import { sendOrder } from "@/components/site/orders";
 import { bottleFor, rupees, useProducts } from "@/components/site/data";
 import { useShop } from "@/components/site/store";
 
 export default function CartPage() {
+  const router = useRouter();
+  const { user, required, loading } = useAccount();
   const { products, status } = useProducts();
   const { cart, details, history, setDetails, setItem, remove, complete } = useShop();
   const [checkout, setCheckout] = useState(false);
@@ -24,9 +28,19 @@ export default function CartPage() {
   const items = lines.reduce((s, l) => s + l.qty, 0);
   const amount = lines.reduce((s, l) => s + l.total, 0);
 
+  const needsLogin = required === true && !user;
+
+  function startCheckout() {
+    if (needsLogin) return router.push("/account?next=cart");
+    const info = user?.user_metadata;
+    if (info) setDetails({ shop: details.shop || info.shop_name || "", phone: details.phone || info.phone || "", address: details.address || info.address || "" });
+    setCheckout(true);
+  }
+
   async function place(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (needsLogin) return router.push("/account?next=cart");
     const shop = details.shop.trim(), phone = details.phone.trim(), address = details.address.trim();
     if (!shop || !address || phone.length < 7) return setError("Add your shop name, a full phone number and your address.");
     setBusy(true);
@@ -108,7 +122,7 @@ export default function CartPage() {
           <p>Total Amount:</p>
           <strong key={amount}>{rupees(amount)}</strong>
           {!checkout || lines.length === 0 ? (
-            <button className="btn" disabled={lines.length === 0} onClick={() => setCheckout(true)}>
+            <button className="btn" disabled={lines.length === 0 || loading} onClick={startCheckout}>
               <ShoppingCart size={17} /> Proceed to Checkout <ArrowRight size={17} />
             </button>
           ) : (

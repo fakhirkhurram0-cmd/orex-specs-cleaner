@@ -46,6 +46,7 @@ export function useShop() {
     },
     remove: (size: number) => write({ cart: read().cart.filter((i) => i.size !== size) }),
     setDetails: (d: Partial<Details>) => write({ details: { ...read().details, ...d } }),
+    reset: () => write(EMPTY),
     complete: (order: PastOrder) => write({ cart: [], history: [order, ...read().history].slice(0, 20) })
   };
 }

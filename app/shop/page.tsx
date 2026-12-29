@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { Check, Info, ShoppingCart, Store } from "lucide-react";
 import Stepper from "@/components/site/Stepper";
 import { bottleFor, rupees, useProducts } from "@/components/site/data";
+import { useAccount } from "@/components/site/account";
 import { MIN_QTY, useShop } from "@/components/site/store";
 
 export default function ShopPage() {
   const router = useRouter();
   const { products } = useProducts();
+  const { user, required } = useAccount();
   const { cart, details, setDetails, setItem } = useShop();
   const [qty, setQty] = useState<Record<number, number>>({});
   const [selected, setSelected] = useState(30);
@@ -20,7 +22,7 @@ export default function ShopPage() {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!cart.some((i) => i.size === chosen.size_ml) || qty[chosen.size_ml]) setItem(chosen.size_ml, qtyFor(chosen.size_ml));
-    router.push("/cart");
+    router.push(required && !user ? "/account?next=cart" : "/cart");
   }
 
   return (

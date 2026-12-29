@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, ShoppingBag, ShoppingCart, ShieldCheck, MessageCircle } from "lucide-react";
+import { Home, ShoppingBag, ShoppingCart, ShieldCheck, MessageCircle, UserRound } from "lucide-react";
 import Bubbles from "./Bubbles";
 import { useContent, useShop, waNumber } from "./store";
 
@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/", label: "Home", Icon: Home },
   { href: "/shop", label: "Shop", Icon: ShoppingBag },
   { href: "/cart", label: "Cart", Icon: ShoppingCart },
+  { href: "/account", label: "Account", Icon: UserRound },
   { href: "/admin", label: "Admin", Icon: ShieldCheck }
 ];
 

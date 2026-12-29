@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ShieldCheck } from "lucide-react";
+import { recordLogin } from "@/components/site/account";
 import { supabase } from "@/lib/supabase";
 
 export default function AdminLogin() {
@@ -18,11 +19,12 @@ export default function AdminLogin() {
     setBusy(true); setError("");
     const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password });
     if (authError || !data.user) { setError(`Sign in failed: ${authError?.message ?? "no user returned"}`); setBusy(false); return; }
-    const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", data.user.id).single();
-    if (profile?.role !== "admin") {
+    const { data: isAdmin, error: checkError } = await supabase.rpc("is_orex_admin");
+    if (isAdmin !== true) {
       await supabase.auth.signOut();
-      setError(profileError ? `Signed in, but the admin check failed: ${profileError.message}` : "Signed in, but this account is not marked as admin."); setBusy(false); return;
+      setError(checkError ? "The database is not set up yet. Run supabase/accounts.sql in Supabase, then try again." : "This account is not an admin. Run supabase/make-admin.sql with this email."); setBusy(false); return;
     }
+    await recordLogin();
     router.replace("/admin");
   }
 
