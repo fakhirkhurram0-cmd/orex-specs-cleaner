@@ -13,8 +13,7 @@ import { supabase } from "@/lib/supabase";
 import type { Product } from "@/lib/types";
 
 type Order = {
-  id: string; shop_name: string; phone: string; address: string; product_name: string;
-  size_ml: number; quantity: number; total_amount: number; status: string; created_at: string;
+  id: string; shop_name: string; phone: string; address: string; size_ml: number; quantity: number; total_amount: number; status: string; created_at: string;
 };
 type Enquiry = { id: string; shop_name: string; phone: string; enquiry_type: string; created_at: string };
 
@@ -27,7 +26,7 @@ const VIEWS = [
   { id: "settings", label: "Settings", Icon: Settings }
 ];
 const STATUS: Record<string, string> = {
-  new: "Pending", confirmed: "Confirmed", processing: "Processing",
+  pending: "Pending", confirmed: "Confirmed", processing: "Processing",
   ready: "Ready", delivered: "Delivered", cancelled: "Cancelled"
 };
 const PERIODS = { week: "This Week", last: "Last Week", month: "Last 30 Days" };
@@ -73,8 +72,23 @@ export default function AdminPage() {
       supabase.from("site_content").select("value").eq("key", "public_site").maybeSingle()
     ]);
     if (p.error || o.error) setNote("Some data couldn't be loaded. Refresh the page to try again.");
-    setProducts((p.data ?? []) as Product[]);
-    setOrders((o.data ?? []) as Order[]);
+    const list = (p.data ?? []) as Product[];
+    setProducts(list);
+    setOrders((o.data ?? []).map((row) => {
+      const product = list.find((x) => x.id === row.product_id);
+      const quantity = Number(row.quantity);
+      return {
+        id: row.id,
+        shop_name: row.shop_name ?? "",
+        phone: row.phone_number ?? "",
+        address: row.shop_address ?? "",
+        size_ml: product?.size_ml ?? 0,
+        quantity,
+        total_amount: Number(row.total_amount ?? quantity * Number(row.unit_price ?? product?.price ?? 0)),
+        status: String(row.order_status ?? "Pending").toLowerCase(),
+        created_at: row.created_at
+      };
+    }));
     setEnquiries((e.data ?? []) as Enquiry[]);
     if (c.data?.value) setContent({ ...DEFAULT_CONTENT, ...(c.data.value as Partial<Content>) });
     setEmail(auth.user.email ?? "");
@@ -110,7 +124,7 @@ export default function AdminPage() {
       return `"${s.replace(/"/g, '""')}"`;
     };
     const rows = [["Shop", "Phone", "Address", "Product", "Quantity", "Total", "Status", "Date"],
-      ...orders.map((o) => [o.shop_name, o.phone, o.address, o.product_name, o.quantity, o.total_amount, STATUS[o.status], o.created_at])];
+      ...orders.map((o) => [o.shop_name, o.phone, o.address, `${o.size_ml} ml`, o.quantity, o.total_amount, STATUS[o.status], o.created_at])];
     const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url; a.download = "orex-orders.csv"; a.click();
@@ -194,7 +208,7 @@ export default function AdminPage() {
                       <td><b>{o.shop_name}</b><small>{o.phone}<br />{o.address}</small></td>
                       <td>{o.size_ml} ml</td><td>{o.quantity}</td><td>{rupees(o.total_amount)}</td>
                       <td>{new Date(o.created_at).toLocaleDateString("en-PK")}</td>
-                      <td><select value={o.status} aria-label={`Status for ${o.shop_name}`} onChange={(e) => update("orders", o.id, { status: e.target.value }, "Order status updated.")}>
+                      <td><select value={o.status} aria-label={`Status for ${o.shop_name}`} onChange={(e) => update("orders", o.id, { order_status: STATUS[e.target.value] }, "Order status updated.")}>
                         {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                       </select></td>
                     </tr>
@@ -223,7 +237,7 @@ export default function AdminPage() {
                 {view === "products" ? (
                   <>
                     <label>Price (Rs.)<input type="number" min="1" key={p.price} defaultValue={p.price} onBlur={(e) => { const v = Number(e.target.value); if (v > 0 && v !== Number(p.price)) void update("products", p.id, { price: v }, "Price updated."); }} /></label>
-                    <button className="btn small ghost" onClick={() => update("products", p.id, { active: !p.active }, "Visibility updated.")}>{p.active ? "Visible" : "Hidden"}</button>
+                    <button className="btn small ghost" onClick={() => update("products", p.id, { is_active: !p.is_active }, "Visibility updated.")}>{p.is_active ? "Visible" : "Hidden"}</button>
                   </>
                 ) : hasStock && (
                   <label>Pieces in stock<input type="number" min="0" step="1" key={p.stock} defaultValue={p.stock} onBlur={(e) => { const v = Number(e.target.value); if (e.target.value !== "" && Number.isInteger(v) && v >= 0 && v !== p.stock) void update("products", p.id, { stock: v }, "Stock updated."); }} /></label>

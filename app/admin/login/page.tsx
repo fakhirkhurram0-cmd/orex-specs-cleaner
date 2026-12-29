@@ -17,11 +17,11 @@ export default function AdminLogin() {
     e.preventDefault();
     setBusy(true); setError("");
     const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password });
-    if (authError || !data.user) { setError("Login failed. Check your email and password."); setBusy(false); return; }
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", data.user.id).single();
+    if (authError || !data.user) { setError(`Sign in failed: ${authError?.message ?? "no user returned"}`); setBusy(false); return; }
+    const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", data.user.id).single();
     if (profile?.role !== "admin") {
       await supabase.auth.signOut();
-      setError("This account does not have administrator access."); setBusy(false); return;
+      setError(profileError ? `Signed in, but the admin check failed: ${profileError.message}` : "Signed in, but this account is not marked as admin."); setBusy(false); return;
     }
     router.replace("/admin");
   }

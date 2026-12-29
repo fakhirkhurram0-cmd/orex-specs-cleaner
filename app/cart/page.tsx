@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, CircleCheck, History, ShoppingCart, Trash2 } from "lucide-react";
 import Stepper from "@/components/site/Stepper";
-import { supabase } from "@/lib/supabase";
+import { sendOrder } from "@/components/site/orders";
 import { bottleFor, rupees, useProducts } from "@/components/site/data";
 import { useShop } from "@/components/site/store";
 
@@ -30,16 +30,9 @@ export default function CartPage() {
     const shop = details.shop.trim(), phone = details.phone.trim(), address = details.address.trim();
     if (!shop || !address || phone.length < 7) return setError("Add your shop name, a full phone number and your address.");
     setBusy(true);
-    const { error } = await supabase.from("orders").insert(
-      lines.map((l) => ({
-        shop_name: shop, phone, address,
-        product_id: l.product.id, product_name: l.product.name, size_ml: l.size,
-        unit_price: l.product.price, quantity: l.qty, total_amount: l.total,
-        payment_method: "COD", status: "new"
-      }))
-    );
+    const error = await sendOrder(shop, phone, address, lines.map((l) => ({ productId: l.product.id, quantity: l.qty, unitPrice: l.product.price })));
     setBusy(false);
-    if (error) return setError("Your order wasn't sent. Try again, or order on WhatsApp.");
+    if (error) return setError(`Your order wasn't sent. Try again, or order on WhatsApp. (Error ${error.code || "network"}: ${error.message})`);
     complete({ date: new Date().toISOString(), items: lines.map((l) => ({ size: l.size, qty: l.qty, price: l.product.price })), total: amount });
     setCheckout(false);
     setDone(true);

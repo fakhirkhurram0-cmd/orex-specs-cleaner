@@ -26,7 +26,7 @@ export function useProducts() {
     supabase
       .from("products")
       .select("id,name,size_ml,price")
-      .eq("active", true)
+      .eq("is_active", true)
       .order("size_ml")
       .then(({ data, error }) => {
         if (!alive) return;

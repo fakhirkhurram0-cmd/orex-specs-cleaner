@@ -6,7 +6,8 @@ export type Product = {
   price: number;
   description: string;
   image_url: string | null;
-  active: boolean;
+  active?: boolean;
+  is_active?: boolean;
   stock?: number;
 };
 
